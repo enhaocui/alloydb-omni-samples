@@ -1,4 +1,4 @@
-# Shared AlloyDB Omni OpenTelemetry aggregation & log-enrichment processors (otelcol-contrib (0.114.0+)).
+# Shared AlloyDB Omni OpenTelemetry aggregation & log-enrichment processors (otelcol-contrib 0.167.0+ / otelcol-google 0.166.0+).
 # Used by both Kubernetes (via Kustomize) and Linux (via --config=aggregations.yaml).
 # Produces 62 AlloyDB Cloud-aligned _per_dbinstance_* metrics (15 gauges, 44 counter rates,
 # 3 derived 0..1 ratios) while preserving raw per-node metrics untouched via the forward connector.
@@ -23,12 +23,12 @@ processors:
     error_mode: ignore
     metrics:
       datapoint:
-        - 'flags == FLAG_NO_RECORDED_VALUE'
+        - 'datapoint.flags == FLAG_NO_RECORDED_VALUE'
 
   # Convert cumulative counters to per-interval deltas before rate conversion.
   # initial_value: drop prevents startup/pod-restart counter-reset spikes;
   # max_staleness: 5m bounds memory for high-cardinality Query Insights series.
-  cumulativetodelta:
+  cumulative_to_delta:
     include:
       match_type: strict
       metrics:
@@ -88,10 +88,10 @@ processors:
     error_mode: ignore
     metrics:
       datapoint:
-        - 'metric.type == METRIC_DATA_TYPE_SUM and start_time_unix_nano == time_unix_nano'
+        - 'metric.type == METRIC_DATA_TYPE_SUM and datapoint.start_time_unix_nano == datapoint.time_unix_nano'
 
   # Convert per-interval deltas to per-second Gauge rates.
-  deltatorate:
+  delta_to_rate:
     metrics:
       - alloydb_omni_database_postgresql_blks_hit_for_top_databases_count_total
       - alloydb_omni_database_postgresql_blks_read_for_top_databases_count_total
@@ -156,7 +156,7 @@ processors:
     metric_statements:
       - context: datapoint
         statements:
-          - set(value_double, value_double * 1000.0) where metric.name == "alloydb_omni_node_cpu_utilization_ratio"
+          - set(datapoint.value_double, datapoint.value_double * 1000.0) where metric.name == "alloydb_omni_node_cpu_utilization_ratio"
 
   # Normalize per-pod/per-host scrape resource attributes into a shared resource
   # while preserving datapoint labels (dbnamespace, dbcluster, dbinstance, dbnode)
@@ -206,12 +206,12 @@ processors:
     metric_statements:
       - context: datapoint
         statements:
-          - set(time, TruncateTime(Now(), Duration("60s")))
-          - set(start_time_unix_nano, 0) where start_time_unix_nano > 0
+          - set(datapoint.time, TruncateTime(Now(), Duration("60s")))
+          - set(datapoint.start_time_unix_nano, 0) where datapoint.start_time_unix_nano > 0
 
   # 61 per-dbinstance rules (15 Gauges + 44 Counter Rates + 2 CPU Utilization Ratios)
   # plus 2 internal Chill Cache rate helpers for hit-ratio calculation.
-  metricstransform:
+  metrics_transform:
     transforms:
       - include: alloydb_omni_node_cpu_mcpu
         action: insert
@@ -673,12 +673,12 @@ processors:
     metric_statements:
       - context: datapoint
         statements:
-          - set(attributes["dbnamespace"], resource.attributes["dbnamespace"]) where resource.attributes["dbnamespace"] != nil
-          - set(attributes["dbcluster"], resource.attributes["dbcluster"]) where resource.attributes["dbcluster"] != nil
-          - set(attributes["dbcluster_type"], resource.attributes["dbcluster_type"]) where resource.attributes["dbcluster_type"] != nil
-          - set(attributes["dbinstance"], resource.attributes["dbinstance"]) where resource.attributes["dbinstance"] != nil
-          - set(attributes["dbinstance_type"], resource.attributes["dbinstance_type"]) where resource.attributes["dbinstance_type"] != nil
-          - set(value_double, value_double / 1000.0) where metric.name == "alloydb_omni_node_cpu_vcpus_per_dbinstance_min"
+          - set(datapoint.attributes["dbnamespace"], resource.attributes["dbnamespace"]) where resource.attributes["dbnamespace"] != nil
+          - set(datapoint.attributes["dbcluster"], resource.attributes["dbcluster"]) where resource.attributes["dbcluster"] != nil
+          - set(datapoint.attributes["dbcluster_type"], resource.attributes["dbcluster_type"]) where resource.attributes["dbcluster_type"] != nil
+          - set(datapoint.attributes["dbinstance"], resource.attributes["dbinstance"]) where resource.attributes["dbinstance"] != nil
+          - set(datapoint.attributes["dbinstance_type"], resource.attributes["dbinstance_type"]) where resource.attributes["dbinstance_type"] != nil
+          - set(datapoint.value_double, datapoint.value_double / 1000.0) where metric.name == "alloydb_omni_node_cpu_vcpus_per_dbinstance_min"
 
   # Drop unaggregated inputs and internal *_tmp helpers; emit only the 62 aggregated metrics.
   filter/keep_agg_only:
@@ -702,11 +702,11 @@ processors:
       - context: log
         statements:
           - set(resource.attributes["service.name"], "alloydb-omni")
-          - set(attributes["dbnamespace"], resource.attributes["dbnamespace"]) where resource.attributes["dbnamespace"] != nil
-          - set(attributes["dbcluster"], resource.attributes["dbcluster"]) where resource.attributes["dbcluster"] != nil
-          - set(attributes["dbinstance"], resource.attributes["dbinstance"]) where resource.attributes["dbinstance"] != nil
-          - set(attributes["dbnode"], resource.attributes["dbnode"]) where resource.attributes["dbnode"] != nil
-          - set(attributes["log_type"], resource.attributes["log_type"]) where resource.attributes["log_type"] != nil
+          - set(log.attributes["dbnamespace"], resource.attributes["dbnamespace"]) where resource.attributes["dbnamespace"] != nil
+          - set(log.attributes["dbcluster"], resource.attributes["dbcluster"]) where resource.attributes["dbcluster"] != nil
+          - set(log.attributes["dbinstance"], resource.attributes["dbinstance"]) where resource.attributes["dbinstance"] != nil
+          - set(log.attributes["dbnode"], resource.attributes["dbnode"]) where resource.attributes["dbnode"] != nil
+          - set(log.attributes["log_type"], resource.attributes["log_type"]) where resource.attributes["log_type"] != nil
 
   batch/logs:
     send_batch_size: 2048
@@ -723,16 +723,16 @@ service:
       receivers: [forward]
       processors:
         - filter/drop_no_value
-        - cumulativetodelta
+        - cumulative_to_delta
         - filter/drop_stale_delta
-        - deltatorate
+        - delta_to_rate
         - metricsgeneration/cpu_per_node
         - transform/scale_cpu_util
         - resource/normalize_metrics
         - batch/metrics
         - groupbyattrs/metrics
         - transform/align_metrics
-        - metricstransform
+        - metrics_transform
         - groupbyattrs/per_dbinstance
         - metricsgeneration/chill_cache
         - transform/restore_dbinstance_attrs

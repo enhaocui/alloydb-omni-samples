@@ -1,5 +1,5 @@
 # Linux Central Gateway VM platform config (receivers, retry queue, and ingest pipeline).
-# Pair with ../common/contrib/aggregations.yaml and ../common/exporters/<backend>/exporter.yaml.
+# Pair with ../common/aggregations/aggregations.yaml and ../common/exporters/<backend>/exporter.yaml.
 extensions:
   health_check:
     endpoint: 127.0.0.1:13133
@@ -34,7 +34,12 @@ service:
       level: info
     metrics:
       level: detailed
-      address: 127.0.0.1:8888
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
   pipelines:
     metrics/ingest:
       receivers: [otlp]

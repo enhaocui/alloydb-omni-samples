@@ -13,16 +13,16 @@ cd opentelemetry/linux
 ### 1. Deploy on the Central Gateway VM
 
 Deploy the Central Gateway VM **before** starting the database VM agents so incoming scrapes and logs connect immediately without startup retry backlogs. The Central Gateway merges **three** modular config files natively via `--config`:
-1. Shared aggregations (`../common/{contrib,google}/aggregations.yaml`)
+1. Shared aggregations (`../common/aggregations/aggregations.yaml`)
 2. Linux gateway platform config (`platform-{contrib,google}.yaml`)
 3. Chosen backend exporter (`../common/exporters/<backend>/exporter.yaml`)
 
 #### Standard backends (OTLP, Elasticsearch, Prometheus + Loki, Kafka)
 
-1. Install `otelcol-contrib` (`0.114.0`) and create the persistent queue directory:
+1. Install `otelcol-contrib` (`0.167.0`) and create the persistent queue directory:
 
    ```bash
-   sudo dnf install -y https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.114.0/otelcol-contrib_0.114.0_linux_amd64.rpm
+   sudo dnf install -y https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.167.0/otelcol-contrib_0.167.0_linux_amd64.rpm
    sudo mkdir -p /var/lib/otelcol-contrib/queue
    sudo chown -R otelcol-contrib:otelcol-contrib /var/lib/otelcol-contrib
    ```
@@ -37,7 +37,7 @@ Deploy the Central Gateway VM **before** starting the database VM agents so inco
 3. Copy the three config files (for example, `prometheus-loki` from [Files & Backend Exporters](#files--backend-exporters)):
 
    ```bash
-   sudo cp ../common/contrib/aggregations.yaml               /etc/otelcol-contrib/aggregations.yaml
+   sudo cp ../common/aggregations/aggregations.yaml          /etc/otelcol-contrib/aggregations.yaml
    sudo cp platform-contrib.yaml                             /etc/otelcol-contrib/platform.yaml
    # If using a demo backend from Step 2 (prometheus-loki, elasticsearch, or kafka):
    sed 's/[a-z-]*\.alloydbomni-otel-demo\.svc\.cluster\.local/127.0.0.1/g' \
@@ -89,7 +89,7 @@ Deploy the Central Gateway VM **before** starting the database VM agents so inco
 2. Copy the three config files, replace `${GCP_PROJECT_ID}` in `/etc/otelcol-google/exporter.yaml`, and configure authentication (Compute Engine VM service account ADC, or `GOOGLE_APPLICATION_CREDENTIALS` via a `systemd` drop-in for on-premises VMs):
 
    ```bash
-   sudo cp ../common/google/aggregations.yaml    /etc/otelcol-google/aggregations.yaml
+   sudo cp ../common/aggregations/aggregations.yaml /etc/otelcol-google/aggregations.yaml
    sudo cp platform-google.yaml                  /etc/otelcol-google/platform.yaml
    GCP_PROJECT_ID=my-gcp-project envsubst '${GCP_PROJECT_ID}' \
      < ../common/exporters/gcp/exporter.yaml | sudo tee /etc/otelcol-google/exporter.yaml >/dev/null
@@ -108,7 +108,7 @@ Deploy the Central Gateway VM **before** starting the database VM agents so inco
 
 ### 2. Deploy on Each Database VM
 
-1. Add the Fluent Bit YUM repository and install `fluent-bit` (`3.1.9`) and `otelcol-contrib` (`0.114.0`):
+1. Add the Fluent Bit YUM repository and install `fluent-bit` (`5.2.2`) and `otelcol-contrib` (`0.167.0`):
 
    ```bash
    sudo tee /etc/yum.repos.d/fluent-bit.repo <<'EOF'
@@ -121,8 +121,8 @@ Deploy the Central Gateway VM **before** starting the database VM agents so inco
    enabled=1
    EOF
 
-   sudo dnf install -y fluent-bit-3.1.9
-   sudo dnf install -y https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.114.0/otelcol-contrib_0.114.0_linux_amd64.rpm
+   sudo dnf install -y fluent-bit-5.2.2
+   sudo dnf install -y https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.167.0/otelcol-contrib_0.167.0_linux_amd64.rpm
    ```
 
 2. Copy the host files into place and set permissions:
@@ -194,12 +194,12 @@ Deploy the Central Gateway VM **before** starting the database VM agents so inco
 
 | File | Collector RPM | Description |
 | :--- | :--- | :--- |
-| [`platform-contrib.yaml`](platform-contrib.yaml) + [`../common/contrib/aggregations.yaml`](../common/contrib/aggregations.yaml) | `otelcol-contrib` | Shared Linux OTLP receivers, host attribute normalization, retry queue, and 62 `_per_dbinstance_*` aggregations. |
-| [`platform-google.yaml`](platform-google.yaml) + [`../common/google/aggregations.yaml`](../common/google/aggregations.yaml) | `otelcol-google` | Same pipeline using `otelcol-google` RPM syntax (`cumulative_to_delta`, `delta_to_rate`, `metrics_transform`). |
-| [`../common/exporters/otlp/exporter.yaml`](../common/exporters/otlp/exporter.yaml) | `otelcol-contrib` | Generic OTLP gRPC (`:4317`) exporter (Datadog, Splunk, Dynatrace, New Relic, Grafana stack, etc.). |
+| [`platform-contrib.yaml`](platform-contrib.yaml) + [`../common/aggregations/aggregations.yaml`](../common/aggregations/aggregations.yaml) | `otelcol-contrib` (`0.167.0`) | Shared Linux OTLP receivers, host attribute normalization, retry queue, and 62 `_per_dbinstance_*` aggregations. |
+| [`platform-google.yaml`](platform-google.yaml) + [`../common/aggregations/aggregations.yaml`](../common/aggregations/aggregations.yaml) | `otelcol-google` (`0.166.0`) | Same pipeline using the `otelcol-google` RPM and `/var/lib/otelcol-google/queue`. |
+| [`../common/exporters/otlp/exporter.yaml`](../common/exporters/otlp/exporter.yaml) | `otelcol-contrib` | Generic OTLP gRPC (`:4317`) exporter (Datadog, Splunk, Dynatrace, New Relic, OpenSearch Data Prepper, Grafana stack, etc.). |
 | [`../common/exporters/gcp/exporter.yaml`](../common/exporters/gcp/exporter.yaml) | `otelcol-google` | Google Cloud Logging (`alloydb-omni`) and Cloud Monitoring (`workload.googleapis.com`). |
-| [`../common/exporters/elasticsearch/exporter.yaml`](../common/exporters/elasticsearch/exporter.yaml) | `otelcol-contrib` | Elasticsearch 8.x / OpenSearch exporter (`logs-alloydbomni-default` and `metrics-prometheusreceiver-default` data streams). |
-| [`../common/exporters/prometheus-loki/exporter.yaml`](../common/exporters/prometheus-loki/exporter.yaml) | `otelcol-contrib` | Grafana OSS stack — Prometheus Remote Write (`add_metric_suffixes: false`) + Grafana Loki 3.x native OTLP (`/otlp`). |
+| [`../common/exporters/elasticsearch/exporter.yaml`](../common/exporters/elasticsearch/exporter.yaml) | `otelcol-contrib` | Elasticsearch 8.16+ / 9.x exporter (`logs-alloydbomni.otel-default` and `metrics-alloydbomni.otel-default` native OTel data streams; for OpenSearch, use `otlp/exporter.yaml` with OpenSearch Data Prepper). |
+| [`../common/exporters/prometheus-loki/exporter.yaml`](../common/exporters/prometheus-loki/exporter.yaml) | `otelcol-contrib` | Grafana OSS stack — Prometheus Remote Write (`translation_strategy: UnderscoreEscapingWithoutSuffixes`) + Grafana Loki 3.x native OTLP (`/otlp`). |
 | [`../common/exporters/kafka/exporter.yaml`](../common/exporters/kafka/exporter.yaml) | `otelcol-contrib` | Apache Kafka exporter (`alloydb-omni-logs` and `alloydb-omni-metrics`, `otlp_json`, `snappy`, `max_message_bytes: 10000000`). |
 | [`demo-backends/`](demo-backends/README.md) | `podman` (demo only) | Optional **demo-only** (no-auth, ephemeral) backends (`otlp`, `prometheus-loki`, `elasticsearch`, `kafka`) runnable via stock `podman kube play`. |
 
@@ -210,7 +210,7 @@ Review these defaults before deploying on your VMs:
 * **Log directory layout (`/obs/*/alloydbomni/*/postgresql-*.{log,internal,audit}`):** `fluent-bit.conf` assumes the default `ObsDisk` mount at `/obs`. If `ObsDisk` is mounted elsewhere or not used (`<DATA_DISK_PATH>/*/log/postgresql-*.log`), check `SHOW log_directory;` in `psql` and update `Path` in `fluent-bit.conf`. `enrich.lua` extracts `dbcluster` from `/<cluster>/alloydbomni/.../` and falls back to `DB_CLUSTER` from `/etc/default/alloydb-otel` if your path layout differs.
 * **Cluster metadata & gateway IP (`/etc/default/alloydb-otel`):** Defaults to `DB_NAMESPACE=default`, `DB_CLUSTER=dbcluster-sample`, `DB_CLUSTER_TYPE=Primary`, `DB_INSTANCE=n/a`, `DB_INSTANCE_TYPE=n/a`, `OTEL_GATEWAY_HOST=10.0.1.50`. Customize per node group (especially **Read Pool nodes**: `DB_INSTANCE=<READ_POOL_NAME>`, `DB_INSTANCE_TYPE=ReadPool`; **DR secondary clusters**: `DB_CLUSTER_TYPE=Secondary`) and load it with `EnvironmentFile=/etc/default/alloydb-otel` on both `fluent-bit.service` and `otelcol-contrib.service`.
 * **Transport security (`Tls Off` / `insecure: true`):** Sample configs leave DB-to-gateway OTLP and backend exporters unencrypted for initial lab setup. For production, uncomment the TLS/mTLS blocks in `fluent-bit.conf`, `otelcol-host.yaml`, and `platform-*.yaml`, restrict inbound `4317/tcp` and `4318/tcp` on the gateway firewall to your database VM subnet, and configure TLS/auth in `exporter.yaml` per your backend.
-* **Fluent Bit OS user & disk paths:** Assumes `fluent-bit.service` runs as `User=postgres` / `Group=postgres` (to read PostgreSQL logs cleanly under SELinux Enforcing) with `/var/lib/fluent-bit` and `/var/lib/fluent-bit/storage` owned by `postgres:postgres` (1 GiB filesystem buffer), and the gateway queue directory (`/var/lib/otelcol-contrib/queue` or `/var/lib/otelcol-google/queue`) pre-created so in-flight retry queues survive gateway restarts within the exporter retry window (`max_elapsed_time: 300s`; note `prometheusremotewrite` uses in-memory retry).
+* **Fluent Bit OS user & disk paths:** Assumes `fluent-bit.service` runs as `User=postgres` / `Group=postgres` (to read PostgreSQL logs cleanly under SELinux Enforcing) with `/var/lib/fluent-bit` and `/var/lib/fluent-bit/storage` owned by `postgres:postgres` (1 GiB filesystem buffer), and the gateway queue directory (`/var/lib/otelcol-contrib/queue` or `/var/lib/otelcol-google/queue`) pre-created so in-flight retry queues survive gateway restarts within the exporter retry window (`max_elapsed_time: 300s`; note `prometheus_remote_write` uses in-memory retry).
 * **Local monitor endpoint (`127.0.0.1:9187`) & resource limits:** Update `targets` in `otelcol-host.yaml` if `alloydbomni_monitor` listens on a non-default address or port. Note that `alloydb_omni_node_cpu_mcpu` (and therefore `cpu_utilization_ratio_per_dbinstance_*` and `cpu_vcpus_per_dbinstance_min`) requires CPU limits to be configured on your `DBCluster` / `DBInstance` spec (`resources.cpu` / `resources.memory`) so the orchestrator applies cgroup limits—do not hand-edit database `systemd` unit drop-ins.
 
 ## Architecture
@@ -265,9 +265,9 @@ flowchart LR
     end
 
     subgraph Backends["Observability Backends (Choose One — or Mix & Match)"]
-        B1["Generic OTLP\n(Datadog, Splunk, New Relic, etc.)"]
+        B1["Generic OTLP\n(Datadog, Splunk, OpenSearch Data Prepper, etc.)"]
         B2["Google Cloud\n(Cloud Logging & Monitoring)"]
-        B3["Elasticsearch / OpenSearch"]
+        B3["Elasticsearch 8.x"]
         B4["Grafana Stack\n(Prometheus + Loki)"]
         B5["Apache Kafka"]
     end
@@ -323,7 +323,7 @@ The gateway passes three `--config` files (`aggregations.yaml`, `platform.yaml`,
 
 * **`metrics/ingest`**: `otlp` (`:4317`) → `memory_limiter` → `filter/keep_omni_metrics` → `forward` connector.
 * **`metrics/raw`**: `forward` → `resource/normalize_metrics` → `batch/raw` (`send_batch_max_size: 4096`, `10s`) → backend exporter (raw per-node cumulative counters and gauges stay untouched).
-* **`metrics/agg`**: `forward` → `filter/drop_no_value` (drops `FLAG_NO_RECORDED_VALUE` staleness markers) → `cumulativetodelta` (`initial_value: drop`, `max_staleness: 5m`) → `filter/drop_stale_delta` (guards 60s refresh jitter) → `deltatorate` → `metricsgeneration/cpu_per_node` → `transform/scale_cpu_util` (`0..1` ratio) → `resource/normalize_metrics` → `batch/metrics` (`60s`) → `groupbyattrs/metrics` → `transform/align_metrics` (`60s`) → `metricstransform` (61 per-instance rules + 2 internal Chill Cache helpers) → `groupbyattrs/per_dbinstance` → `metricsgeneration/chill_cache` (weighted `0..1` hit ratio) → `transform/restore_dbinstance_attrs` (restores grouping labels & scales `cpu_mcpu` → `cpu_vcpus`) → `filter/keep_agg_only` (emits only the 62 `_per_dbinstance_*` metrics) → `batch/agg_export` → backend exporter. *(In `common/google/aggregations.yaml`, `otelcol-google` uses underscore names: `cumulative_to_delta`, `delta_to_rate`, `metrics_transform`.)*
+* **`metrics/agg`**: `forward` → `filter/drop_no_value` (drops `FLAG_NO_RECORDED_VALUE` staleness markers) → `cumulative_to_delta` (`initial_value: drop`, `max_staleness: 5m`) → `filter/drop_stale_delta` (guards 60s refresh jitter) → `delta_to_rate` → `metricsgeneration/cpu_per_node` → `transform/scale_cpu_util` (`0..1` ratio) → `resource/normalize_metrics` → `batch/metrics` (`60s`) → `groupbyattrs/metrics` → `transform/align_metrics` (`60s`) → `metrics_transform` (61 per-instance rules + 2 internal Chill Cache helpers) → `groupbyattrs/per_dbinstance` → `metricsgeneration/chill_cache` (weighted `0..1` hit ratio) → `transform/restore_dbinstance_attrs` (restores grouping labels & scales `cpu_mcpu` → `cpu_vcpus`) → `filter/keep_agg_only` (emits only the 62 `_per_dbinstance_*` metrics) → `batch/agg_export` → backend exporter.
 * **`logs`**: `otlp` (`:4318`) → `memory_limiter` → `groupbyattrs/logs` → `transform/preserve_log_labels` → `batch/logs` → backend exporter.
 
 </details>
@@ -332,7 +332,7 @@ The gateway passes three `--config` files (`aggregations.yaml`, `platform.yaml`,
 
 Every exporter config exports **both metrics and logs** by default. Because the metrics pipelines (`service.pipelines.metrics/ingest`, `metrics/raw`, `metrics/agg`) and logs pipeline (`service.pipelines.logs`) are independent inside the OpenTelemetry Collector, you can customize your gateway configs to:
 
-* **Mix and match backends (edit `/etc/otelcol-{contrib,google}/exporter.yaml` only):** Combine any two `common/exporters/*/exporter.yaml` snippets—for example, send **logs to Grafana Loki** (`otlphttp/loki`) and **metrics to Elasticsearch / ELK** (`elasticsearch`), or **metrics to Prometheus** (`prometheusremotewrite`) and **logs to Elasticsearch** (`elasticsearch`).
+* **Mix and match backends (edit `/etc/otelcol-{contrib,google}/exporter.yaml` only):** Combine any two `common/exporters/*/exporter.yaml` snippets—for example, send **logs to Grafana Loki** (`otlp_http/loki`) and **metrics to Elasticsearch / ELK** (`elasticsearch`), or **metrics to Prometheus** (`prometheus_remote_write`) and **logs to Elasticsearch** (`elasticsearch`).
 * **Export a single signal:** Because OTel deep-merges all three `--config` files (`aggregations.yaml`, `platform.yaml`, `exporter.yaml`), remove an unused pipeline from both its defining file and `exporter.yaml` (or route it to the built-in `nop` exporter on `otelcol-contrib`):
-  * *Metrics-only:* Remove `service.pipelines.logs` from both `/etc/otelcol-{contrib,google}/aggregations.yaml` and `/etc/otelcol-{contrib,google}/exporter.yaml` (optionally remove signal-dedicated exporters such as `otlphttp/loki` or `kafka/logs`, but keep shared exporters like `otlp`, `googlecloud`, or `elasticsearch`).
-  * *Logs-only:* Remove the entire `service.pipelines` block (including the `pipelines:` key, so a `null` map does not overwrite `logs`) from `/etc/otelcol-{contrib,google}/platform.yaml`, remove `metrics/raw` and `metrics/agg` from `/etc/otelcol-{contrib,google}/aggregations.yaml`, and remove `metrics/raw` and `metrics/agg` from `/etc/otelcol-{contrib,google}/exporter.yaml` (optionally remove signal-dedicated exporters such as `prometheusremotewrite` or `kafka/metrics`).
+  * *Metrics-only:* Remove `service.pipelines.logs` from both `/etc/otelcol-{contrib,google}/aggregations.yaml` and `/etc/otelcol-{contrib,google}/exporter.yaml` (optionally remove signal-dedicated exporters such as `otlp_http/loki`, but keep shared exporters like `otlp_grpc`, `googlecloud`, `elasticsearch`, or `kafka`).
+  * *Logs-only:* Remove the entire `service.pipelines` block (including the `pipelines:` key, so a `null` map does not overwrite `logs`) from `/etc/otelcol-{contrib,google}/platform.yaml`, remove `metrics/raw` and `metrics/agg` from `/etc/otelcol-{contrib,google}/aggregations.yaml`, and remove `metrics/raw` and `metrics/agg` from `/etc/otelcol-{contrib,google}/exporter.yaml` (optionally remove signal-dedicated exporters such as `prometheus_remote_write`).

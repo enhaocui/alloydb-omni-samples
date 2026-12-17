@@ -167,7 +167,7 @@ spec:
       name: alloydbomni-fluentbit-sidecar-config
   sidecars:
   - name: logging-collector
-    image: docker.io/fluent/fluent-bit:3.1.9
+    image: docker.io/fluent/fluent-bit:5.2.2
     command: ["/fluent-bit/bin/fluent-bit"]
     args: ["-c", "/fluent-bit/etc/fluent-bit.conf"]
     resources:

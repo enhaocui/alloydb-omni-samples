@@ -1,5 +1,5 @@
 # Linux Central Gateway VM platform config (receivers, retry queue, and ingest pipeline).
-# Pair with ../common/google/aggregations.yaml and ../common/exporters/<backend>/exporter.yaml.
+# Pair with ../common/aggregations/aggregations.yaml and ../common/exporters/<backend>/exporter.yaml.
 extensions:
   health_check:
     endpoint: 127.0.0.1:13133

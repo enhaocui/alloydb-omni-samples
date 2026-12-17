@@ -36,7 +36,7 @@ processors:
     send_batch_max_size: 4096
 
 exporters:
-  otlp:
+  otlp_grpc:
     endpoint: "${env:OTEL_GATEWAY_HOST}:${env:OTEL_GATEWAY_GRPC_PORT}"
     compression: gzip
     tls:
@@ -59,9 +59,14 @@ exporters:
 service:
   telemetry:
     metrics:
-      address: 127.0.0.1:8889
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8889
   pipelines:
     metrics:
       receivers: [prometheus]
       processors: [memory_limiter, filter/keep_omni_metrics, batch]
-      exporters: [otlp]
+      exporters: [otlp_grpc]

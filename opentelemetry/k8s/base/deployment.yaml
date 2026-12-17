@@ -27,7 +27,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: otel-collector
-          image: docker.io/otel/opentelemetry-collector-contrib:0.114.0
+          image: docker.io/otel/opentelemetry-collector-contrib:0.167.0
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

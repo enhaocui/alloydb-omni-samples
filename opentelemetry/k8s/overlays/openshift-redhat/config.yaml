@@ -1,5 +1,5 @@
 # Red Hat build of OpenTelemetry (rhosdt) raw-only gateway configuration.
-# Note: metricstransform and elasticsearch are not included in the Red Hat build;
+# Note: metrics_transform and elasticsearch are not included in the Red Hat build;
 # use overlays/openshift-contrib if you need pre-aggregated _per_dbinstance_* metrics.
 extensions:
   file_storage/queue:
@@ -61,7 +61,7 @@ processors:
 exporters:
   # Default: OTLP/gRPC (matches overlays/otlp and demo-backends/otlp.yaml;
   # replace endpoint and configure TLS/auth for production backends).
-  # Red Hat build of OpenTelemetry also supports prometheusremotewrite, otlphttp (Loki),
+  # Red Hat build of OpenTelemetry also supports prometheus_remote_write, otlp_http (Loki),
   # and kafka — copy only the `exporters:` block from common/exporters/{otlp,prometheus-loki,kafka}
   # and wire it into the `metrics` and `logs` pipelines below (not `metrics/raw` / `metrics/agg`).
   otlp_grpc:
@@ -76,12 +76,12 @@ exporters:
       storage: file_storage/queue
 
   # Alternative: Grafana stack (Prometheus Remote Write + Loki 3.x OTLP HTTP)
-  # prometheusremotewrite:
+  # prometheus_remote_write:
   #   endpoint: http://prometheus.alloydbomni-otel-demo.svc.cluster.local:9090/api/v1/write
-  #   add_metric_suffixes: false
+  #   translation_strategy: UnderscoreEscapingWithoutSuffixes
   #   resource_to_telemetry_conversion:
   #     enabled: true
-  # otlphttp/loki:
+  # otlp_http/loki:
   #   endpoint: http://loki.alloydbomni-otel-demo.svc.cluster.local:3100/otlp
   #   tls:
   #     insecure: true

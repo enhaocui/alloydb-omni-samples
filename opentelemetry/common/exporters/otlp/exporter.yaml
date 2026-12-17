@@ -1,8 +1,8 @@
-# Generic OTLP exporter (Datadog, Splunk, Dynatrace, New Relic, Grafana stack, etc.).
+# Generic OTLP exporter (Datadog, Splunk, Dynatrace, New Relic, OpenSearch Data Prepper, Grafana stack, etc.).
 # Configure TLS and auth headers per your backend:
 # https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/otlpexporter
 exporters:
-  otlp:
+  otlp_grpc:
     endpoint: otlp-sink.alloydbomni-otel-demo.svc.cluster.local:4317 # Demo default — replace with your OTLP gRPC endpoint for production
     compression: gzip
     tls:
@@ -21,8 +21,8 @@ exporters:
 service:
   pipelines:
     metrics/raw:
-      exporters: [otlp]
+      exporters: [otlp_grpc]
     metrics/agg:
-      exporters: [otlp]
+      exporters: [otlp_grpc]
     logs:
-      exporters: [otlp]
+      exporters: [otlp_grpc]
